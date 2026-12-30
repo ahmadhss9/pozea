@@ -2,6 +2,8 @@
 <h1 align="center">POZEA</h1>
 <p align="center">Pick a pose. Float the guide over your camera. Take the shot.</p>
 
+<p align="center"><img src="docs/collections.png" width="280" alt="POZEA built-in collections on Android"></p>
+
 ## Offline library
 
 Open **Collections → Built-in** for 288 poses. Choose Everyday (73), Portrait (80), Duo (55) or Glamour (80), then filter by category. Select an angle and tap **Use this angle** to float it above a camera, or **Add to my collections** to save a private copy. Home is reserved for a later update.
