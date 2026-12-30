@@ -4,7 +4,7 @@
 
 ## Photo guide
 
-Choose **+ Gallery** to save a private copy of a reference photo, up to 1440 pixels on its longest side. Open it from Saved and tap **Use this pose**. Grant display over other apps in Android settings, return and tap again.
+Choose **Collections → Add image** to save a private copy of a reference photo, up to 1440 pixels on its longest side. Open it from All photos and tap **Use this pose**. Grant display over other apps in Android settings, return and tap again.
 
 The image floats at 25% opacity. Tap the floating photo icon to adjust opacity from 10% to 100%, hide, show or close. Drag the icon to reposition. Settings saves the same opacity. The foreground notification also closes it. Some camera and privacy-sensitive apps block overlays.
 
@@ -14,12 +14,10 @@ A photo can belong to several named collections. Deleting a collection keeps its
 
 Use Android Studio, SDK 37 and JDK 25. Run `gradlew.bat assembleDebug`. Minimum Android version is 10. Gallery imports and Saved work without network access.
 
-## Online setup
+## Pinterest login
 
-Register an Android OAuth client for com.pozea.app and the signing certificate, and a Google web client for ID tokens. Set GOOGLE_CLIENT_ID (web client ID) and POSE_FEED (HTTPS base URL) in user Gradle properties before building.
+Tap **Log in** on Home and sign in on Pinterest, using Continue with Google if offered. Use the browser's close button to return. POZEA remembers the browser preference, not the account or its credentials. Continue to Pinterest and searches reopen the browser session. Selecting Browse as guest switches back to the embedded page without signing out of the browser.
 
-Run npm install and npm start in server with Node 22 behind an HTTPS reverse proxy to localhost port 8080. Set GOOGLE_CLIENT_ID to the same audience. Set BOARD_ID and PINTEREST_TOKEN on the server only, using a Pinterest board authorized for boards:read and pins:read. Renew the token before expiry. Keep authorization headers out of logs.
+The embedded page and browser use separate cookies. Pinterest and Google decide which sign-in methods or accounts are offered. Use a browser with Android Custom Tabs enabled. Browser downloads are managed by the browser. Import a permitted image from Collections or share an image file to POZEA. Link-only shares cannot be imported.
 
-The initial feed shows up to 50 board entries. Search adds "pose" to the query and calls the [Pinterest account search endpoint](https://developers.pinterest.com/docs/api/v5/search_user_pins-list/). Results depend on the authorized Pinterest account. Run `node --test server/search.test.mjs` for query tests. For photos you have permission to distribute offline, put independently licensed JPEGs in server/licensed/<pin-id>.jpg and list their comma-separated IDs in OFFLINE_IDS. Only these show Like. Keep images under 12 MB. Users sign in with Google for the shared board. Personal Pinterest accounts are outside this flow.
-
-Home opens Pinterest in an embedded browser and adds pose to search queries. Pinterest controls website availability and sign-in. Only permitted direct image downloads offered to the browser are supported. External downloads and link-only shares cannot be imported automatically. Use the + button or share an image file to POZEA, then choose a collection or create one. The optional native API feed requires the configured service. Google sign-in authenticates access to POZEA. The Pinterest board uses separate server credentials.
+No POZEA login or backend configuration is required. The experimental server feed is separate from this flow.

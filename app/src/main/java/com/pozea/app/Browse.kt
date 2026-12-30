@@ -1,6 +1,9 @@
 package com.pozea.app
 
 import android.content.Intent
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
@@ -46,7 +49,7 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
     } finally { connection.disconnect() }
 }
 
-@Composable fun HomeBar(enabled:Boolean=true,search:(String)->Unit) {
+@Composable fun HomeBar(enabled:Boolean=true,login:(()->Unit)?=null,search:(String)->Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus=remember { FocusRequester() }
@@ -67,6 +70,7 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
                 trailingIcon={IconButton({open=false}) {Text("×",style=MaterialTheme.typography.headlineSmall)}})
         } else {
             Text("P O Z E A",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
+            if(login!=null) TextButton(onClick=login) { Text("Log in") }
         }
         IconButton({if(open) submit() else open=true},enabled=enabled) {
             Icon(painterResource(R.drawable.search),if(open) "Submit search" else "Search")
@@ -86,8 +90,50 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
         val q=query.trim()
         return if(q.isBlank()) home else home+"search/pins/?q="+Uri.encode(if(Regex("(?i)\\bposes?$").containsMatchIn(q)) q else "$q pose")
     }
-    BackHandler(back) { browser?.goBack() }
-    HomeBar { failed=false; browser?.loadUrl(address(it)) }
+    val activity=LocalContext.current
+    val prefs=remember { activity.getSharedPreferences("guide",0) }
+    var useTab by remember { mutableStateOf(prefs.getBoolean("pinterestTab",false)) }
+    fun openPinterest(url:String) {
+        // Begin on Pinterest so the OAuth state and callback stay in one browser cookie jar.
+        val provider=CustomTabsClient.getPackageName(activity,null)
+        if(provider==null) {
+            android.widget.Toast.makeText(activity,"Enable a browser with Custom Tabs, such as Chrome.",android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val tab=CustomTabsIntent.Builder().setShowTitle(true).build()
+        tab.intent.setPackage(provider)
+        try {
+            tab.launchUrl(activity,Uri.parse(url))
+            prefs.edit().putBoolean("pinterestTab",true).apply()
+            useTab=true
+        } catch(e:android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(activity,"Unable to open the browser. Please try again.",android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    val loginUrl=home+"login/"
+    BackHandler(back && !useTab) { browser?.goBack() }
+    HomeBar(login=if(useTab) null else ({openPinterest(loginUrl)})) {
+        if(useTab) openPinterest(address(it)) else {
+            failed=false
+            browser?.loadUrl(address(it))
+        }
+    }
+    if(useTab) {
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("Pinterest",style=MaterialTheme.typography.headlineMedium)
+            Text("Browse and search in the same browser session. Tap × in the browser to return to POZEA.")
+            Button({openPinterest(home)},Modifier.fillMaxWidth()) { Text("Continue to Pinterest") }
+            OutlinedButton({openPinterest(loginUrl)},Modifier.fillMaxWidth()) { Text("Log in to Pinterest") }
+            TextButton({
+                useTab=false
+                prefs.edit().putBoolean("pinterestTab",false).apply()
+                history.clear()
+                back=false
+                failed=false
+            }) { Text("Browse as guest") }
+        }
+        return
+    }
     if(failed) Text("Page unavailable. Retry or use Collections to import a photo.")
     AndroidView(modifier=Modifier.fillMaxSize(),factory={ context ->
         val style=if(dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
@@ -107,6 +153,11 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
             webViewClient=object:WebViewClient() {
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                     val uri=request.url
+                    if(request.isForMainFrame && (uri.belongsTo("accounts.google.com") ||
+                        (uri.belongsTo("pinterest.com") && uri.pathSegments.firstOrNull()=="login"))) {
+                        openPinterest(loginUrl)
+                        return true
+                    }
                     if(uri.belongsTo("pinterest.com")) return false
                     if(request.isForMainFrame && request.hasGesture() && uri.scheme=="https")
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,uri)) }

@@ -53,16 +53,12 @@ class MainActivity:ComponentActivity() {
 
     @Composable fun Gallery(look:Look,choose:(Look)->Unit) {
         val library=remember { Library(applicationContext) }
-        val discovery=remember { Discovery() }
         val scope=rememberCoroutineScope()
-        var pins by remember { mutableStateOf(emptyList<Pin>()) }
         var photos by remember { mutableStateOf(library.photos()) }
         var groups by remember { mutableStateOf(library.groups()) }
         var album by remember { mutableStateOf<String?>(null) }
         var photo by remember { mutableStateOf<File?>(null) }
-        val online=BuildConfig.GOOGLE_CLIENT_ID.isNotBlank() && BuildConfig.POSE_FEED.startsWith("https://")
         var tab by rememberSaveable { mutableIntStateOf(0) }
-        var connected by remember { mutableStateOf(false) }
         val settings=tab==2
         var all by rememberSaveable { mutableStateOf(false) }
         val history=remember(look) { Bundle() }
@@ -245,28 +241,9 @@ class MainActivity:ComponentActivity() {
                     }
                     }
                 } else {
-                    if(!online || !connected) {
-                        if(online) Button({perform { pins=discovery.connect(this@MainActivity); connected=true }},enabled=!busy) { Text("Sign in with Google") }
-                        Browse(history) { requested=it }
-                    } else {
-                        HomeBar(enabled=!busy) { term -> perform {pins=discovery.search(term)} }
-                        if(!busy && pins.isEmpty()) Text("No poses found. Try another search.")
-                    LazyVerticalGrid(GridCells.Fixed(2)) {
-                        items(pins) { pin ->
-                            Column(Modifier.padding(4.dp)) {
-                                AsyncImage(pin.preview,pin.title,Modifier.fillMaxWidth().aspectRatio(.76f),contentScale=ContentScale.Crop)
-                                Text(pin.title)
-                                TextButton({perform { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(pin.source))) }}) { Text("Pinterest ↗") }
-                                if(pin.permitted) Button({perform {
-                                    val file=photos.find { it.name==pin.id+".jpg" }
-                                    select(file ?: library.save(null,discovery.fetch("/image/"+pin.id),pin.id))
-                                }}) { Text(if(photos.any { it.name==pin.id+".jpg" }) "♥ Saved" else "♡ Like") }
-                            }
-                        }
-                    }
+                    Browse(history) { requested=it }
                 }
             }
-        }
         }
         HorizontalDivider()
             NavigationBar(Modifier.fillMaxWidth().height(64.dp),containerColor=Color.Transparent,windowInsets=WindowInsets(0)) {
