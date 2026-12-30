@@ -34,7 +34,7 @@ import java.io.File
                 if(!creating) groups.forEach { group ->
                     val selected=choice==group
                     Surface(onClick={choice=group},shape=RoundedCornerShape(12.dp),
-                        color=if(selected) Color(0xffffe5d5) else Color(0xffefede9)) {
+                        color=if(selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
                         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text(group,Modifier.weight(1f))
                             RadioButton(selected,null)

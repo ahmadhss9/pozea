@@ -31,18 +31,26 @@ class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme=lightColorScheme(
-                primary=Color(0xff252421),background=Color(0xfffaf9f6),
-                surface=Color(0xfffaf9f6),secondaryContainer=Color(0xff252421),
-                onSecondaryContainer=Color.White,outline=Color(0xff928d84),
-                outlineVariant=Color(0xffd9d5cd),onSurfaceVariant=Color(0xff57534e)
-            )) {
-                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Gallery() }
+            val stylePrefs=remember { getSharedPreferences("guide",0) }
+            var look by remember { mutableStateOf(Look.entries.firstOrNull { it.name==stylePrefs.getString("look","SYSTEM") } ?: Look.SYSTEM) }
+            val colors=look.palette()
+            SideEffect {
+                val bars=androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
+                bars.isAppearanceLightStatusBars=colors.background!=Look.NIGHT.paper
+                bars.isAppearanceLightNavigationBars=colors.background!=Look.NIGHT.paper
+            }
+            MaterialTheme(colorScheme=colors) {
+                Surface(Modifier.fillMaxSize(),color=colors.background) {
+                    Gallery(look) { next ->
+                        look=next
+                        stylePrefs.edit().putString("look",next.name).apply()
+                    }
+                }
             }
         }
     }
 
-    @Composable fun Gallery() {
+    @Composable fun Gallery(look:Look,choose:(Look)->Unit) {
         val library=remember { Library(applicationContext) }
         val discovery=remember { Discovery() }
         val scope=rememberCoroutineScope()
@@ -60,7 +68,7 @@ class MainActivity:ComponentActivity() {
         var assigning by rememberSaveable { mutableStateOf<String?>(null) }
         var requested by remember { mutableStateOf<Uri?>(null) }
         val prefs=remember { getSharedPreferences("guide",0) }
-        var query by remember { mutableStateOf("") }
+
         var edit by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
         var revision by remember { mutableIntStateOf(0) }
@@ -119,13 +127,20 @@ class MainActivity:ComponentActivity() {
             if(photo!=null) photo=null else if(album!=null) album=null else if(tab==1 && all) all=false else tab=0
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            Text("P O Z E A",Modifier.padding(vertical=10.dp),style=MaterialTheme.typography.titleLarge)
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=if(tab==0) 0.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(if(tab==0) 0.dp else 6.dp)) {
+            if(tab!=0) Text("P O Z E A",Modifier.padding(vertical=10.dp),style=MaterialTheme.typography.titleLarge)
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val current=photo
             if(settings) {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     Text("Settings",style=MaterialTheme.typography.headlineLarge)
+                    ThemeChoices(look,choose)
+                    HorizontalDivider()
+                    var desktop by remember { mutableStateOf(prefs.getBoolean("desktop",true)) }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Pinterest desktop layout",Modifier.weight(1f))
+                        Switch(desktop,{desktop=it; prefs.edit().putBoolean("desktop",it).apply(); history.clear()})
+                    }
                     Text("Floating guide",style=MaterialTheme.typography.titleLarge)
                     var opacity by remember { mutableFloatStateOf(prefs.getInt("opacity",25).toFloat()) }
                     Text("Opacity  ·  "+opacity.toInt()+"%")
@@ -135,7 +150,7 @@ class MainActivity:ComponentActivity() {
                     HorizontalDivider()
                     Text("Privacy",style=MaterialTheme.typography.titleLarge)
                     Text("Imported photos are stored on this device. Remove a saved copy without changing the original.")
-                    Text("POZEA  ·  0.1.0",color=Color.DarkGray)
+                    Text("POZEA  ·  0.1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else if(current!=null) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -191,7 +206,7 @@ class MainActivity:ComponentActivity() {
                                 val members=library.members(group)
                                 val files=photos.filter {it.name in members}
                                 Column(Modifier.clickable {album=group}) {
-                                    Box(Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(14.dp)).background(Color(0xffffebdc)),contentAlignment=Alignment.Center) {
+                                    Box(Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer),contentAlignment=Alignment.Center) {
                                         if(files.isEmpty()) Icon(painterResource(R.drawable.albums),null)
                                         else AsyncImage(files.first(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                                     }
@@ -233,8 +248,7 @@ class MainActivity:ComponentActivity() {
                         if(online) Button({perform { pins=discovery.connect(this@MainActivity); connected=true }},enabled=!busy) { Text("Sign in with Google") }
                         Browse(history) { requested=it }
                     } else {
-                        OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Friends, family, outdoor…")})
-                        Button({perform { pins=discovery.search(query) }},enabled=!busy) { Text("Search poses") }
+                        HomeBar(enabled=!busy) { term -> perform {pins=discovery.search(term)} }
                         if(!busy && pins.isEmpty()) Text("No poses found. Try another search.")
                     LazyVerticalGrid(GridCells.Fixed(2)) {
                         items(pins) { pin ->
@@ -254,14 +268,14 @@ class MainActivity:ComponentActivity() {
         }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(end=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            NavigationBar(Modifier.weight(1f),containerColor=Color.Transparent,windowInsets=WindowInsets(0)) {
+        Row(Modifier.fillMaxWidth().padding(end=if(tab==1) 12.dp else 0.dp),verticalAlignment=Alignment.CenterVertically) {
+            NavigationBar(Modifier.weight(1f).height(64.dp),containerColor=Color.Transparent,windowInsets=WindowInsets(0)) {
                 listOf("Home" to R.drawable.home,"Collections" to R.drawable.albums,"Settings" to R.drawable.controls).forEachIndexed { index,item ->
                     NavigationBarItem(tab==index,{tab=index;photo=null;album=null;all=false},
                         icon={Icon(painterResource(item.second),null)},label={Text(item.first,maxLines=1,style=MaterialTheme.typography.labelSmall)})
                 }
             }
-            FilledIconButton({picker.launch("image/*")},Modifier.size(50.dp),enabled=!busy) {
+            if(tab==1) FilledIconButton({picker.launch("image/*")},Modifier.size(50.dp),enabled=!busy) {
                 Icon(painterResource(R.drawable.plus),"Add image")
             }
         }
