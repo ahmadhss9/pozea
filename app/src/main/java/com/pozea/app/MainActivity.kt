@@ -104,7 +104,18 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
-                    TextButton({ perform { library.remove(current); photo=null } }) { Text("Remove offline copy") }
+                    var removing by remember(current) { mutableStateOf(false) }
+                    TextButton({ removing=true },enabled=!busy) { Text("Remove offline copy") }
+                    if(removing) AlertDialog(
+                        onDismissRequest={ removing=false },
+                        title={ Text("Remove from Saved?") },
+                        text={ Text("This removes the offline copy from every collection. Your original stays in your gallery.") },
+                        confirmButton={ TextButton({
+                            removing=false
+                            perform { library.remove(current); photo=null }
+                        }) { Text("Remove") } },
+                        dismissButton={ TextButton({ removing=false }) { Text("Cancel") } }
+                    )
                 }
             } else {
                 Row {
@@ -122,7 +133,19 @@ class MainActivity:ComponentActivity() {
                     album?.let { name ->
                         Row {
                             TextButton({edit=name}) { Text("Rename") }
-                            TextButton({library.drop(name); groups=library.groups(); album=null}) { Text("Delete collection only") }
+                            var deleting by remember(name) { mutableStateOf(false) }
+                            TextButton({deleting=true}) { Text("Delete collection") }
+                            if(deleting) AlertDialog(
+                                onDismissRequest={deleting=false},
+                                title={Text("Delete $name?")},
+                                text={Text("All photos will stay in Saved.")},
+                                confirmButton={TextButton({
+                                    library.drop(name)
+                                    groups=library.groups()
+                                    album=null
+                                }) {Text("Delete")} },
+                                dismissButton={TextButton({deleting=false}) {Text("Cancel")} }
+                            )
                         }
                     }
                     val visible=photos.filter { file -> album?.let { file.name in library.members(it) } ?: true }
