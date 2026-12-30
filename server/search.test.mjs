@@ -1,11 +1,21 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {discoveryPath} from './search.mjs'
+import {createSearch} from './search.mjs'
 
-test('empty query opens the configured board',()=>{
-  assert.equal(discoveryPath('  ','12'),'/boards/12/pins?page_size=50')
-})
-test('adds pose once and encodes punctuation',()=>{
-  assert.equal(discoveryPath('bro & sis'),'/search/pins?query=bro%20%26%20sis%20pose')
-  assert.equal(discoveryPath(' Family poses '),'/search/pins?query=Family%20poses')
+test('safe people photo searches share a 24-hour cache',async()=>{
+  let calls=0,time=0
+  const search=createSearch('test',async url=>{
+    calls++
+    const p=new URL(url).searchParams
+    assert.equal(p.get('q'),'friends pose')
+    assert.equal(p.get('safesearch'),'true')
+    assert.equal(p.get('image_type'),'photo')
+    return {ok:true,json:async()=>({hits:[]})}
+  },()=>time)
+  await assert.rejects(search('  '),RangeError)
+  await Promise.all([search(' Friends '),search('friends pose')])
+  assert.equal(calls,1)
+  time=86400000
+  await search('friends')
+  assert.equal(calls,2)
 })
