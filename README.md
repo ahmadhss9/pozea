@@ -16,8 +16,8 @@ Use Android Studio, SDK 37 and JDK 25. Run `gradlew.bat assembleDebug`. Minimum 
 
 ## Pinterest login
 
-Tap **Log in** on Home and sign in on Pinterest, using Continue with Google if offered. Use the browser's close button to return. POZEA remembers the browser preference, not the account or its credentials. Continue to Pinterest and searches reopen the browser session. Selecting Browse as guest switches back to the embedded page without signing out of the browser.
+Tap **Log in** on Home. Enter your Pinterest email address and Pinterest password on Pinterest's own page. A Gmail address works if it is linked to the Pinterest account. Never enter your Google password into the Pinterest password field.
 
-The embedded page and browser use separate cookies. Pinterest and Google decide which sign-in methods or accounts are offered. Use a browser with Android Custom Tabs enabled. Browser downloads are managed by the browser. Import a permitted image from Collections or share an image file to POZEA. Link-only shares cannot be imported.
+The embedded browser keeps Pinterest login, browsing and search together. POZEA does not launch links in other apps. Google OAuth does not support this embedded browser. For a Google-only Pinterest account, use Pinterest's password recovery flow to set a Pinterest password. Email verification or account recovery may require access to your inbox.
 
-No POZEA login or backend configuration is required. The experimental server feed is separate from this flow.
+Pinterest controls session expiry and website availability. Use Collections → Add image to import a permitted photo. Link-only shares cannot be imported.
