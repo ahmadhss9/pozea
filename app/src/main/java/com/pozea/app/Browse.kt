@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.text.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -38,34 +44,59 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
     } finally { connection.disconnect() }
 }
 
+@Composable fun HomeBar(enabled:Boolean=true,search:(String)->Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val focus=remember { FocusRequester() }
+    fun submit() {
+        if(enabled) {
+            open=false
+            search(query.trim())
+        }
+    }
+    BackHandler(open) { open=false }
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        if(open) {
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(query,{query=it.take(100)},Modifier.weight(1f).focusRequester(focus),
+                singleLine=true,placeholder={Text("Search poses")},
+                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                keyboardActions=KeyboardActions(onSearch={submit()}),
+                trailingIcon={IconButton({open=false}) {Text("×",style=MaterialTheme.typography.headlineSmall)}})
+        } else {
+            Text("P O Z E A",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
+        }
+        IconButton({if(open) submit() else open=true},enabled=enabled) {
+            Icon(painterResource(R.drawable.search),if(open) "Submit search" else "Search")
+        }
+    }
+}
+
 @Composable fun Browse(history:android.os.Bundle,onDownload:(Uri)->Unit) {
-    var query by remember { mutableStateOf("") }
+    val prefs=LocalContext.current.getSharedPreferences("guide",0)
+    val desktop=prefs.getBoolean("desktop",true)
+    var mobileAgent by remember { mutableStateOf("") }
+    fun agent()=if(desktop) mobileAgent.replace(Regex("\\([^)]*Android[^)]*\\)"),"(X11; Linux x86_64)").replace(" Mobile "," ") else mobileAgent
     var browser by remember { mutableStateOf<WebView?>(null) }
     var back by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val download by rememberUpdatedState(onDownload)
     val home="https://www.pinterest.com/"
-    fun address():String {
+    fun address(query:String):String {
         val q=query.trim()
         return if(q.isBlank()) home else home+"search/pins/?q="+Uri.encode(if(Regex("(?i)\\bposes?$").containsMatchIn(q)) q else "$q pose")
     }
     BackHandler(back) { browser?.goBack() }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-        OutlinedTextField(query,{query=it.take(100)},Modifier.weight(1f),singleLine=true,placeholder={Text("Search Pinterest")})
-        TextButton({failed=false; browser?.loadUrl(address())}) { Text("Search") }
-    }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        TextButton({failed=false; browser?.loadUrl(home)}) { Text("Pinterest home") }
-        TextButton({
-            browser?.let { web ->
-                val url=Uri.parse(web.url ?: home)
-                runCatching { web.context.startActivity(Intent(Intent.ACTION_VIEW,if(url.belongsTo("pinterest.com")) url else Uri.parse(home))) }
-            }
-        }) { Text("Open externally ↗") }
-    }
+    HomeBar { failed=false; browser?.loadUrl(address(it)) }
     if(failed) Text("Page unavailable. Retry or use Collections to import a photo.")
     AndroidView(modifier=Modifier.fillMaxSize(),factory={ context ->
         WebView(context).apply {
+            mobileAgent=settings.userAgentString
+            settings.userAgentString=agent()
+            settings.useWideViewPort=true
+            settings.loadWithOverviewMode=true
+            settings.builtInZoomControls=true
+            settings.displayZoomControls=false
             settings.javaScriptEnabled=true
             settings.domStorageEnabled=true
             settings.allowFileAccess=false
@@ -86,7 +117,7 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
             setDownloadListener { url,_,_,_,_ ->
                 val uri=Uri.parse(url)
                 if(uri.belongsTo("pinimg.com")) download(uri)
-                else android.widget.Toast.makeText(context,"Use + to import a permitted photo from your gallery.",android.widget.Toast.LENGTH_LONG).show()
+                else android.widget.Toast.makeText(context,"Use Collections → + to import a permitted photo from your gallery.",android.widget.Toast.LENGTH_LONG).show()
             }
             browser=this
             if(restoreState(history)==null) loadUrl(home)
