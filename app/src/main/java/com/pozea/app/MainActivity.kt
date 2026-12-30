@@ -22,10 +22,15 @@ import kotlinx.coroutines.launch
 import com.pozea.app.overlay.PoseOverlayService
 
 class MainActivity:ComponentActivity() {
-    override fun onCreate(state:Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xff252421),background=Color(0xfffaf9f6))) {
+            MaterialTheme(colorScheme=lightColorScheme(
+                primary=Color(0xff252421),background=Color(0xfffaf9f6),
+                surface=Color(0xfffaf9f6),secondaryContainer=Color(0xff252421),
+                onSecondaryContainer=Color.White,outline=Color(0xff928d84),
+                outlineVariant=Color(0xffd9d5cd),onSurfaceVariant=Color(0xff57534e)
+            )) {
                 Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Gallery() }
             }
         }

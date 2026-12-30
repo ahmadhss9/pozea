@@ -21,7 +21,8 @@ class PoseOverlayService:Service() {
             NotificationChannel("guide","Pose guide",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,0,Intent(this,javaClass).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
         startForeground(1,Notification.Builder(this,"guide").setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("POZEA guide").addAction(android.R.drawable.ic_delete,"Close",stop).build())
+            .setContentTitle("POZEA guide").addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.ic_delete),"Close",stop).build()).build())
         scope.coroutineContext.cancelChildren()
         clear()
         val name=intent?.getStringExtra("photo")
@@ -123,6 +124,8 @@ class PoseOverlayService:Service() {
         slider("Size",75) {
             p.width=minOf(screen.widthPixels,screen.heightPixels*image.width/image.height)*it/100
             p.height=maxOf(1,p.width*image.height/image.width)
+            p.x=p.x.coerceIn(0,maxOf(0,screen.widthPixels-p.width))
+            p.y=p.y.coerceIn(0,maxOf(0,screen.heightPixels-p.height))
         }
         button("Hide") { guide.visibility=if(guide.isShown) View.GONE else View.VISIBLE; text=if(guide.isShown) "Hide" else "Show" }
         button("Lock") { locked=!locked; text=if(locked) "Unlock" else "Lock" }
