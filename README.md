@@ -1,27 +1,17 @@
 # POZEA
 
-POZEA is a lightweight Android pose coach for discovering, saving, analysing, and overlaying photography poses while using the camera app of your choice.
+Build with Android Studio, SDK 37, JDK 25 and `gradlew.bat assembleDebug`. Android 10 or newer.
 
-## Status
+Choose + Gallery to import a private JPEG copy (up to 1440 px). Saved → New collection accepts a custom name. Open a photo and tick any number of collections. Removing a collection keeps the photos. Removing an offline copy removes the photo from all collections and leaves the gallery original intact. The local library is shared by users of this Android profile.
 
-The project is being built incrementally. The initial MVP includes the Compose navigation shell, local pose data model, and overlay service foundation. Pinterest OAuth and production pose-landmark inference require app-specific credentials/model assets and remain explicitly marked as pending.
+Use this pose opens system overlay settings if necessary. Grant display over other apps and tap again. Drag ◎ to move, tap to expand or collapse, and choose Stickman to run bundled ML Kit once per image. The foreground notification closes the service. Some apps suppress overlays and high opacity can block touches. Lower opacity or hide the guide to access camera controls.
 
-## Build
+## Online setup
 
-Open this directory in Android Studio (Ladybug or newer), allow Gradle sync, and run the `app` configuration on an Android 10+ device. No Pinterest secret is committed to this repository.
+Register an Android OAuth client for com.pozea.app and the signing certificate, and a Google web client for ID tokens. Set GOOGLE_CLIENT_ID (web client ID) and POSE_FEED (HTTPS base URL) in user Gradle properties before building.
 
-## Permissions
+Run npm install and npm start in server with Node 22 behind an HTTPS reverse proxy to localhost port 8080. Set GOOGLE_CLIENT_ID to the same audience. Set BOARD_ID and PINTEREST_TOKEN on the server only, using a Pinterest board authorized for boards:read and pins:read. Renew the token before expiry. Keep authorization headers out of logs.
 
-The overlay feature uses Android's official `SYSTEM_ALERT_WINDOW` permission. Users must explicitly grant it in system settings. POZEA does not bypass Android security restrictions.
+The first 50 board entries supply previews and links. For photos you have permission to distribute offline, put independently licensed JPEGs in server/licensed/<pin-id>.jpg and list their comma-separated IDs in OFFLINE_IDS. Only these show Like. Keep images under 12 MB. Users sign in with Google for the shared board. Personal Pinterest accounts are outside this flow.
 
-## Planned milestones
-
-- [x] Android project and Compose design system
-- [x] Explore, Saved, and Settings navigation shell
-- [x] Local pose repository contract
-- [x] Overlay service foundation
-- [ ] Room persistence and image cache
-- [ ] On-device pose landmark inference and skeleton caching
-- [ ] Interactive overlay controls and reference-image mode
-- [ ] Pinterest OAuth/API integration
-
+Pending production deployment, live provider testing, multi-person selection, angles, advanced category filtering and settings. Storage currently uses files and SharedPreferences. No background sync.
