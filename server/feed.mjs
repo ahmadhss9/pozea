@@ -1,3 +1,4 @@
+import {discoveryPath} from './search.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {OAuth2Client} from 'google-auth-library'
@@ -20,8 +21,10 @@ createServer(async(req,res)=>{
       res.setHeader('Content-Type','image/jpeg')
       return res.end(image)
     }
-    if(req.url!=='/pins') return fail(404)
-    const response=await fetch('https://api.pinterest.com/v5/boards/'+BOARD_ID+'/pins?page_size=50',{
+    const url=new URL(req.url,'https://localhost')
+    if(url.pathname!=='/pins') return fail(404)
+    const path=discoveryPath(url.searchParams.get('q'),BOARD_ID)
+    const response=await fetch('https://api.pinterest.com/v5'+path,{
       headers:{Authorization:'Bearer '+PINTEREST_TOKEN},signal:AbortSignal.timeout(9000)})
     if(!response.ok) return fail(502)
     const {items}=await response.json()
