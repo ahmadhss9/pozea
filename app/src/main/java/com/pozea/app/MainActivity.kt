@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -36,8 +37,8 @@ class MainActivity:ComponentActivity() {
             val colors=look.palette()
             SideEffect {
                 val bars=androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
-                bars.isAppearanceLightStatusBars=colors.background!=Look.NIGHT.paper
-                bars.isAppearanceLightNavigationBars=colors.background!=Look.NIGHT.paper
+                bars.isAppearanceLightStatusBars=colors.background.luminance()>0.5f
+                bars.isAppearanceLightNavigationBars=colors.background.luminance()>0.5f
             }
             MaterialTheme(colorScheme=colors) {
                 Surface(Modifier.fillMaxSize(),color=colors.background) {
@@ -64,7 +65,7 @@ class MainActivity:ComponentActivity() {
         var connected by remember { mutableStateOf(false) }
         val settings=tab==2
         var all by rememberSaveable { mutableStateOf(false) }
-        val history=remember { Bundle() }
+        val history=remember(look) { Bundle() }
         var assigning by rememberSaveable { mutableStateOf<String?>(null) }
         var requested by remember { mutableStateOf<Uri?>(null) }
         val prefs=remember { getSharedPreferences("guide",0) }
@@ -136,11 +137,6 @@ class MainActivity:ComponentActivity() {
                     Text("Settings",style=MaterialTheme.typography.headlineLarge)
                     ThemeChoices(look,choose)
                     HorizontalDivider()
-                    var desktop by remember { mutableStateOf(prefs.getBoolean("desktop",true)) }
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Pinterest desktop layout",Modifier.weight(1f))
-                        Switch(desktop,{desktop=it; prefs.edit().putBoolean("desktop",it).apply(); history.clear()})
-                    }
                     Text("Floating guide",style=MaterialTheme.typography.titleLarge)
                     var opacity by remember { mutableFloatStateOf(prefs.getInt("opacity",25).toFloat()) }
                     Text("Opacity  ·  "+opacity.toInt()+"%")
@@ -193,7 +189,12 @@ class MainActivity:ComponentActivity() {
                 }
             } else {
                 if(tab==1) {
-                    Text("Your collections",style=MaterialTheme.typography.headlineSmall)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Text("Your collections",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
+                        FilledTonalIconButton({picker.launch("image/*")},Modifier.size(48.dp),enabled=!busy) {
+                            Icon(painterResource(R.drawable.add_photo),"Add image",Modifier.size(26.dp))
+                        }
+                    }
 
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton({album=null;all=false}) {Text("Albums")}
@@ -268,17 +269,12 @@ class MainActivity:ComponentActivity() {
         }
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(end=if(tab==1) 12.dp else 0.dp),verticalAlignment=Alignment.CenterVertically) {
-            NavigationBar(Modifier.weight(1f).height(64.dp),containerColor=Color.Transparent,windowInsets=WindowInsets(0)) {
+            NavigationBar(Modifier.fillMaxWidth().height(64.dp),containerColor=Color.Transparent,windowInsets=WindowInsets(0)) {
                 listOf("Home" to R.drawable.home,"Collections" to R.drawable.albums,"Settings" to R.drawable.controls).forEachIndexed { index,item ->
                     NavigationBarItem(tab==index,{tab=index;photo=null;album=null;all=false},
                         icon={Icon(painterResource(item.second),null)},label={Text(item.first,maxLines=1,style=MaterialTheme.typography.labelSmall)})
                 }
             }
-            if(tab==1) FilledIconButton({picker.launch("image/*")},Modifier.size(50.dp),enabled=!busy) {
-                Icon(painterResource(R.drawable.plus),"Add image")
-            }
-        }
         }
         edit?.let { old ->
             var input by remember(old) { mutableStateOf(old) }
