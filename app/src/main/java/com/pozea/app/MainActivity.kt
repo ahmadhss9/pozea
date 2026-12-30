@@ -45,8 +45,8 @@ class MainActivity:ComponentActivity() {
         var groups by remember { mutableStateOf(library.groups()) }
         var album by remember { mutableStateOf<String?>(null) }
         var photo by remember { mutableStateOf<File?>(null) }
-        var saved by remember { mutableStateOf(!online) }
         val online=BuildConfig.GOOGLE_CLIENT_ID.isNotBlank() && BuildConfig.POSE_FEED.startsWith("https://")
+        var saved by remember { mutableStateOf(!online) }
         var connected by remember { mutableStateOf(false) }
         var settings by remember { mutableStateOf(false) }
         var query by remember { mutableStateOf("") }
