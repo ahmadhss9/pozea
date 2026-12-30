@@ -13,7 +13,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.text.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
+import android.view.ContextThemeWrapper
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -73,10 +75,8 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
 }
 
 @Composable fun Browse(history:android.os.Bundle,onDownload:(Uri)->Unit) {
-    val prefs=LocalContext.current.getSharedPreferences("guide",0)
-    val desktop=prefs.getBoolean("desktop",true)
-    var mobileAgent by remember { mutableStateOf("") }
-    fun agent()=if(desktop) mobileAgent.replace(Regex("\\([^)]*Android[^)]*\\)"),"(X11; Linux x86_64)").replace(" Mobile "," ") else mobileAgent
+    val paper=MaterialTheme.colorScheme.background
+    val dark=paper.luminance()<0.5f
     var browser by remember { mutableStateOf<WebView?>(null) }
     var back by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -90,11 +90,14 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
     HomeBar { failed=false; browser?.loadUrl(address(it)) }
     if(failed) Text("Page unavailable. Retry or use Collections to import a photo.")
     AndroidView(modifier=Modifier.fillMaxSize(),factory={ context ->
-        WebView(context).apply {
-            mobileAgent=settings.userAgentString
-            settings.userAgentString=agent()
-            settings.useWideViewPort=true
-            settings.loadWithOverviewMode=true
+        val style=if(dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
+        WebView(ContextThemeWrapper(context,style)).apply {
+            setBackgroundColor(paper.toArgb())
+            isForceDarkAllowed=false
+            if(android.os.Build.VERSION.SDK_INT>=33) settings.isAlgorithmicDarkeningAllowed=false
+            // Use the device's mobile user agent and the actual width of this view.
+            settings.useWideViewPort=false
+            settings.loadWithOverviewMode=false
             settings.builtInZoomControls=true
             settings.displayZoomControls=false
             settings.javaScriptEnabled=true
@@ -117,7 +120,7 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
             setDownloadListener { url,_,_,_,_ ->
                 val uri=Uri.parse(url)
                 if(uri.belongsTo("pinimg.com")) download(uri)
-                else android.widget.Toast.makeText(context,"Use Collections → + to import a permitted photo from your gallery.",android.widget.Toast.LENGTH_LONG).show()
+                else android.widget.Toast.makeText(context,"Use Collections → Add image to import a permitted photo from your gallery.",android.widget.Toast.LENGTH_LONG).show()
             }
             browser=this
             if(restoreState(history)==null) loadUrl(home)
