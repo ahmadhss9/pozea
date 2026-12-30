@@ -45,10 +45,10 @@ class MainActivity:ComponentActivity() {
         var groups by remember { mutableStateOf(library.groups()) }
         var album by remember { mutableStateOf<String?>(null) }
         var photo by remember { mutableStateOf<File?>(null) }
-        var saved by remember { mutableStateOf(false) }
-        var category by remember { mutableStateOf("All") }
+        var saved by remember { mutableStateOf(!online) }
+        val online=BuildConfig.GOOGLE_CLIENT_ID.isNotBlank() && BuildConfig.POSE_FEED.startsWith("https://")
+        var connected by remember { mutableStateOf(false) }
         var settings by remember { mutableStateOf(false) }
-        val previews=remember { Library(applicationContext,true) }
         var query by remember { mutableStateOf("") }
         var edit by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
@@ -93,17 +93,11 @@ class MainActivity:ComponentActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     Text("Settings",style=MaterialTheme.typography.headlineLarge)
                     Text("Floating guide",style=MaterialTheme.typography.titleLarge)
-                    Text("Use the floating handle to move, resize or hide a guide. Lower opacity if your camera stops responding.")
+                    Text("Tap the photo icon to show or hide your reference at 25% opacity. Drag to move. Hold and release to close.")
                     OutlinedButton({perform { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) }}) {Text("Overlay permission")}
                     HorizontalDivider()
-                    Text("On-device processing",style=MaterialTheme.typography.titleLarge)
-                    Text("ML Kit detects one person at a time. Imported photos and joint positions stay on this device. Built-in studies use hand-drawn points.")
-                    Text("Clear temporary previews without removing collections or saved photos.")
-                    OutlinedButton({ perform {
-                        previews.photos().forEach { previews.remove(it) }
-                        coil.Coil.imageLoader(applicationContext).memoryCache?.clear()
-                        android.widget.Toast.makeText(applicationContext,"Previews cleared",android.widget.Toast.LENGTH_SHORT).show()
-                    } }) { Text("Clear previews") }
+                    Text("Privacy",style=MaterialTheme.typography.titleLarge)
+                    Text("Imported photos are stored on this device. Remove a saved copy without changing the original.")
                     Text("POZEA  ·  0.1.0",color=Color.DarkGray)
                 }
             } else if(current!=null) {
@@ -117,13 +111,7 @@ class MainActivity:ComponentActivity() {
                             startForegroundService(Intent(this@MainActivity,PoseOverlayService::class.java).putExtra("photo",current.name))
                         }
                     } }) { Text("Use this pose") }
-                    Text("Allow display over other apps, then tap again. Tap the floating icon for controls.")
-                    var angles by remember(current) { mutableStateOf("") }
-                    TextButton({ perform {
-                        library.skeleton(current)
-                        angles=jointAngles(current)
-                    } },enabled=!busy) { Text("Show joint angles") }
-                    if(angles.isNotEmpty()) Text(angles)
+                    Text("Allow display over other apps, then tap again. Tap the floating icon to hide or show, drag to move, or hold to close.")
                     Text("Collections",Modifier.padding(top=18.dp),style=MaterialTheme.typography.titleLarge)
                     TextButton({edit=""}) { Text("+ New collection") }
                     key(revision) {
@@ -191,29 +179,17 @@ class MainActivity:ComponentActivity() {
                     }
                 } else {
                     Text("Find your pose",style=MaterialTheme.typography.headlineLarge)
-                    if(BuildConfig.GOOGLE_CLIENT_ID.isNotBlank() && BuildConfig.POSE_FEED.isNotBlank())
-                        Button({perform { pins=discovery.connect(this@MainActivity) }}) { Text("Sign in with Google") }
-                    OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search poses")})
-                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        (listOf("All")+studies.map { it.category }).forEach { name ->
-                            FilterChip(category==name,{category=name},{Text(name)})
-                        }
+                    if(!online) {
+                        Text("Choose a reference photo from your gallery. Pinterest discovery is unavailable in this build.")
+                    } else if(!connected) {
+                        Button({perform { pins=discovery.connect(this@MainActivity); connected=true }},enabled=!busy) { Text("Sign in with Google") }
+                    } else {
+                        OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Friends, family, outdoor…")})
+                        Button({perform { pins=discovery.search(query) }},enabled=!busy) { Text("Search poses") }
+                        if(!busy && pins.isEmpty()) Text("No poses found. Try another search.")
                     }
-                    LazyVerticalGrid(GridCells.Fixed(2),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                        items(studies.filter { (category=="All" || category==it.category) && (it.title+" "+it.category).contains(query,true) },key={it.title}) { item ->
-                            val preview by produceState<File?>(null,item) {
-                                value=runCatching { previews.study(item) }.getOrNull()
-                            }
-                            val existing=photos.find { it.name=="study-"+studies.indexOf(item)+".jpg" }
-                            Column(Modifier.clickable(enabled=!busy) { perform { select(existing ?: library.study(item)) } }) {
-                                Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp),color=Color(item.color)) {
-                                    AsyncImage(preview,item.title,Modifier.fillMaxWidth().aspectRatio(.75f))
-                                }
-                                Text(item.title,Modifier.padding(top=6.dp),style=MaterialTheme.typography.titleMedium)
-                                Text(if(existing==null) "+ Save & open" else "✓ Saved",color=Color.DarkGray,style=MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        items(pins.filter { it.title.contains(query,true) }) { pin ->
+                    LazyVerticalGrid(GridCells.Fixed(2)) {
+                        items(pins) { pin ->
                             Column(Modifier.padding(4.dp)) {
                                 AsyncImage(pin.preview,pin.title,Modifier.fillMaxWidth().aspectRatio(.76f),contentScale=ContentScale.Crop)
                                 Text(pin.title)

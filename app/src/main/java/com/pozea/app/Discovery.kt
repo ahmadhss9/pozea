@@ -18,7 +18,12 @@ class Discovery {
         val request=GetCredentialRequest.Builder().addCredentialOption(option).build()
         val result=CredentialManager.create(activity).getCredential(activity,request)
         token=GoogleIdTokenCredential.createFrom(result.credential.data).idToken
-        val pins=JSONArray(fetch("/pins").decodeToString())
+        return search("")
+    }
+    suspend fun search(query:String):List<Pin> {
+        val terms=query.trim().take(100)
+        val path=if(terms.isBlank()) "/pins" else "/pins?q="+java.net.URLEncoder.encode(terms,"UTF-8")
+        val pins=JSONArray(fetch(path).decodeToString())
         return List(pins.length()) {
             val p=pins.getJSONObject(it)
             Pin(p.getString("id"),p.getString("title"),p.getString("preview"),p.getString("source"),p.getBoolean("permitted"))
