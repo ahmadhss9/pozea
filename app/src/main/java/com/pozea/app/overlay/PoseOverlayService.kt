@@ -44,17 +44,50 @@ class PoseOverlayService:Service() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.LEFT }
     private fun show(image:Bitmap) {
         val screen=resources.displayMetrics
-        val guide=ImageView(this).apply {
-            scaleType=ImageView.ScaleType.FIT_CENTER
-            setImageBitmap(image)
+        var turns=0
+        var size=75
+        var moving=false
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val guide=object:View(this) {
+            override fun onDraw(canvas:Canvas) {
+                val sideways=turns%2!=0
+                val factor=minOf(width.toFloat()/if(sideways) image.height else image.width,
+                    height.toFloat()/if(sideways) image.width else image.height)
+                canvas.save()
+                canvas.translate(width/2f,height/2f)
+                canvas.rotate(90f*turns)
+                canvas.scale(factor,factor)
+                canvas.drawBitmap(image,-image.width/2f,-image.height/2f,paint)
+                canvas.restore()
+            }
         }
         val p=params().apply {
             flags=flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             alpha=prefs.getInt("opacity",25).coerceIn(10,100)/100f
-            width=minOf(screen.widthPixels*3/4,screen.heightPixels*image.width/image.height*2/3)
-            height=maxOf(1,width*image.height/image.width)
-            x=(screen.widthPixels-width)/2
-            y=screen.heightPixels/8
+        }
+        fun position(left:Int,top:Int) {
+            p.x=left.coerceIn(0,maxOf(0,screen.widthPixels-p.width))
+            p.y=top.coerceIn(0,maxOf(0,screen.heightPixels-p.height))
+            if(guide.isAttachedToWindow) wm.updateViewLayout(guide,p)
+        }
+        fun fit(cx:Int=p.x+p.width/2,cy:Int=p.y+p.height/2) {
+            val w=if(turns%2==0) image.width else image.height
+            val h=if(turns%2==0) image.height else image.width
+            val scale=minOf(screen.widthPixels.toFloat()/w,screen.heightPixels.toFloat()/h)*size/100f
+            p.width=maxOf(1,(scale*w).toInt())
+            p.height=maxOf(1,(scale*h).toInt())
+            position(cx-p.width/2,cy-p.height/2)
+            guide.invalidate()
+        }
+        fit(screen.widthPixels/2,screen.heightPixels/2)
+        var offsetX=0f
+        var offsetY=0f
+        guide.setOnTouchListener { _,event ->
+            when(event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { offsetX=event.rawX-p.x; offsetY=event.rawY-p.y }
+                MotionEvent.ACTION_MOVE -> position((event.rawX-offsetX).toInt(),(event.rawY-offsetY).toInt())
+            }
+            true
         }
         wm.addView(guide,p)
         views.add(guide)
@@ -80,7 +113,6 @@ class PoseOverlayService:Service() {
         }
         val controls=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            visibility=View.GONE
             background=rounded(ink,22).apply { setStroke(dp(1),0xff514d49.toInt()) }
             setPadding(dp(11),dp(14),dp(11),dp(10))
         }
@@ -137,10 +169,56 @@ class PoseOverlayService:Service() {
                 wm.updateViewLayout(guide,p)
             }
         }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
+        val sizes=LinearLayout(this)
+        val sizeLabel=caption("$size%",14f,Color.WHITE)
+        fun resizeButton(delta:Int)=caption(if(delta<0) "−" else "+",24f,peach).apply {
+            background=rounded(muted,14)
+            contentDescription=if(delta<0) "Decrease photo size" else "Increase photo size"
+            setOnClickListener {
+                size=(size+delta).coerceIn(15,100)
+                sizeLabel.text="$size%"
+                fit()
+            }
+        }
+        sizes.addView(resizeButton(-5),cell())
+        sizes.addView(sizeLabel,cell())
+        sizes.addView(resizeButton(5),cell())
+        controls.addView(sizes)
+        val rotations=LinearLayout(this)
+        for(direction in listOf(-1,1)) {
+            rotations.addView(caption(if(direction<0) "↶  Left" else "Right  ↷",14f,Color.WHITE).apply {
+                background=rounded(muted,14)
+                contentDescription=if(direction<0) "Rotate left" else "Rotate right"
+                setOnClickListener {
+                    turns=(turns+direction+4)%4
+                    fit()
+                }
+            },cell())
+        }
+        controls.addView(rotations)
+        val move=caption("Move photo",14f,peach)
+        fun changeMove(active:Boolean) {
+            moving=active
+            p.flags=if(active) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            wm.updateViewLayout(guide,p)
+            move.text=if(active) "Done moving" else "Move photo"
+            move.background=rounded(if(active) peach else muted,14)
+            move.setTextColor(if(active) ink else peach)
+        }
+        move.background=rounded(muted,14)
+        move.setOnClickListener {
+            guide.visibility=View.VISIBLE
+            changeMove(!moving)
+        }
+        controls.addView(move,LinearLayout.LayoutParams(-1,dp(44)).apply {setMargins(dp(3),dp(3),dp(3),dp(3))})
         val actions=LinearLayout(this)
         actions.addView(caption("Hide",14f,ink).apply {
             background=rounded(0xfffff5e9.toInt(),14)
             setOnClickListener {
+                if(moving) changeMove(false)
+                move.isEnabled=!guide.isShown
+                move.alpha=if(guide.isShown) .45f else 1f
                 guide.visibility=if(guide.isShown) View.GONE else View.VISIBLE
                 text=if(guide.isShown) "Hide" else "Show"
             }
@@ -150,6 +228,7 @@ class PoseOverlayService:Service() {
             setOnClickListener { stopSelf() }
         },cell())
         controls.addView(actions)
+        val scroll=ScrollView(this).apply { addView(controls); visibility=View.GONE }
         val handle=ImageButton(this).apply {
             setImageResource(com.pozea.app.R.drawable.albums)
             background=android.graphics.drawable.GradientDrawable().apply {
@@ -160,19 +239,20 @@ class PoseOverlayService:Service() {
             setColorFilter(peach)
             val pad=(12*screen.density).toInt()
             setPadding(pad,pad,pad,pad)
-            contentDescription="Photo opacity and controls"
+            contentDescription="Photo size, rotation and opacity"
             setOnClickListener {
-                val expand=!controls.isShown
-                controls.visibility=if(expand) View.VISIBLE else View.GONE
+                val expand=!scroll.isShown
+                if(!expand && moving) changeMove(false)
+                scroll.visibility=if(expand) View.VISIBLE else View.GONE
                 if(expand) {
                     m.x=m.x.coerceAtMost(maxOf(0,screen.widthPixels-dp(258)))
-                    m.y=m.y.coerceAtMost(maxOf(0,screen.heightPixels-dp(272)))
+                    m.y=m.y.coerceAtMost(maxOf(0,screen.heightPixels-dp(424)))
                     wm.updateViewLayout(menu,m)
                 }
             }
         }
         menu.addView(handle,dp(48),dp(48))
-        menu.addView(controls,LinearLayout.LayoutParams(minOf(screen.widthPixels,dp(258)),-2).apply {
+        menu.addView(scroll,LinearLayout.LayoutParams(minOf(screen.widthPixels,dp(258)),minOf(dp(354),maxOf(dp(96),screen.heightPixels-dp(110)))).apply {
             topMargin=dp(6)
         })
         var x=0f
@@ -190,11 +270,6 @@ class PoseOverlayService:Service() {
                         m.x=(m.x+dx).coerceIn(0,maxOf(0,screen.widthPixels-menu.width))
                         m.y=(m.y+dy).coerceIn(0,maxOf(0,screen.heightPixels-menu.height))
                         wm.updateViewLayout(menu,m)
-                        if(guide.isShown) {
-                            p.x=(p.x+dx).coerceIn(0,maxOf(0,screen.widthPixels-p.width))
-                            p.y=(p.y+dy).coerceIn(0,maxOf(0,screen.heightPixels-p.height))
-                            wm.updateViewLayout(guide,p)
-                        }
                     }
                 }
                 MotionEvent.ACTION_UP -> if(!moved) {
