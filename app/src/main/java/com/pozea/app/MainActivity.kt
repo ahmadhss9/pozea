@@ -2,52 +2,170 @@ package com.pozea.app
 
 import android.os.Bundle
 import android.content.Intent
-import android.provider.Settings
 import android.net.Uri
-import android.content.Context
+import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import androidx.activity.compose.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.Image
-import androidx.compose.ui.platform.LocalContext
-import coil.compose.AsyncImage
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import java.io.File
+import kotlinx.coroutines.launch
+import com.pozea.app.overlay.PoseOverlayService
 
-private val WarmWhite = Color(0xFFFAF9F7)
+class MainActivity:ComponentActivity() {
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        setContent {
+            MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xff252421),background=Color(0xfffaf9f6))) {
+                Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.background) { Gallery() }
+            }
+        }
+    }
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { PozeaApp() } }
-}
-
-@Composable fun PozeaApp() {
-    var selected by remember { mutableIntStateOf(0) }
-    var galleryUri by remember { mutableStateOf<Uri?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { galleryUri = it }
-    val tabs = listOf("Explore", "Saved", "Settings")
-    MaterialTheme(colorScheme = lightColorScheme(background = WarmWhite, surface = WarmWhite, primary = Color(0xFF202020))) {
-        Scaffold(containerColor = WarmWhite, bottomBar = {
-            NavigationBar(containerColor = WarmWhite) {
-                listOf(Icons.Outlined.Explore, Icons.Outlined.BookmarkBorder, Icons.Outlined.Settings).forEachIndexed { i, icon ->
-                    NavigationBarItem(selected == i, { selected = i }, icon = { Icon(icon, tabs[i]) }, label = { Text(tabs[i]) })
+    @Composable fun Gallery() {
+        val library=remember { Library(applicationContext) }
+        val discovery=remember { Discovery() }
+        val scope=rememberCoroutineScope()
+        var pins by remember { mutableStateOf(emptyList<Pin>()) }
+        var photos by remember { mutableStateOf(library.photos()) }
+        var groups by remember { mutableStateOf(library.groups()) }
+        var album by remember { mutableStateOf<String?>(null) }
+        var photo by remember { mutableStateOf<File?>(null) }
+        var saved by remember { mutableStateOf(true) }
+        var query by remember { mutableStateOf("") }
+        var edit by remember { mutableStateOf<String?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        var revision by remember { mutableIntStateOf(0) }
+        fun perform(action:suspend ()->Unit) {
+            if(busy) return
+            busy=true
+            scope.launch {
+                try { action() }
+                catch(e:Exception) {
+                    android.widget.Toast.makeText(this@MainActivity,
+                        if(e is IllegalStateException) e.message else "Action cancelled or unavailable. Please retry.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                } finally {
+                    photos=library.photos()
+                    groups=library.groups()
+                    revision++
+                    busy=false
                 }
             }
-        }) { padding -> Column(Modifier.padding(padding).padding(horizontal = 20.dp).fillMaxSize()) {
-            Spacer(Modifier.height(28.dp)); Text("POZEA", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp)); when (selected) { 0 -> ExploreScreen { picker.launch("image/*") }; 1 -> if (galleryUri != null) { Text("Saved poses", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(20.dp)); AsyncImage(galleryUri, "Selected pose", Modifier.fillMaxWidth().height(300.dp), contentScale = ContentScale.Crop) } else EmptyScreen("Your saved poses", "Choose a photo from your gallery to start your personal pose library."); else -> SettingsScreen() }
-        }}
+        }
+        fun select(file:File) {
+            album?.let { library.group(it,library.members(it)+file.name) }
+            photo=file
+            saved=true
+        }
+        val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if(uri!=null) perform { select(library.save(uri)) }
+        }
+        BackHandler(photo!=null || album!=null) { if(photo!=null) photo=null else album=null }
+        Column(Modifier.safeDrawingPadding().padding(horizontal=18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Text("POZEA",Modifier.padding(top=12.dp),style=MaterialTheme.typography.titleLarge)
+                TextButton({ picker.launch("image/*") },enabled=!busy) { Text("+ Gallery") }
+            }
+            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val current=photo
+            if(current!=null) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    TextButton({photo=null}) { Text("‹ Saved") }
+                    AsyncImage(current,"Reference",Modifier.fillMaxWidth().height(320.dp))
+                    Button({ perform {
+                        if(!Settings.canDrawOverlays(this@MainActivity)) {
+                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
+                        } else {
+                            startForegroundService(Intent(this@MainActivity,PoseOverlayService::class.java).putExtra("photo",current.name))
+                        }
+                    } }) { Text("Use this pose") }
+                    Text("Allow display over other apps, then tap again. Tap the floating icon for controls.")
+                    Text("Collections",Modifier.padding(top=18.dp),style=MaterialTheme.typography.titleLarge)
+                    TextButton({edit=""}) { Text("+ New collection") }
+                    key(revision) {
+                        groups.forEach { name ->
+                            val ids=library.members(name)
+                            Row {
+                                Checkbox(current.name in ids,{ add ->
+                                    library.group(name,if(add) ids+current.name else ids-current.name)
+                                    revision++
+                                })
+                                Text(name,Modifier.padding(top=12.dp))
+                            }
+                        }
+                    }
+                    TextButton({ perform { library.remove(current); photo=null } }) { Text("Remove offline copy") }
+                }
+            } else {
+                Row {
+                    FilterChip(!saved,{saved=false;album=null},{Text("Explore")})
+                    Spacer(Modifier.width(10.dp))
+                    FilterChip(saved,{saved=true},{Text("Saved · "+photos.size)})
+                }
+                if(saved) {
+                    Text("Your collections",style=MaterialTheme.typography.headlineSmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        TextButton({edit=""}) { Text("+ New collection") }
+                        FilterChip(album==null,{album=null},{Text("All photos")})
+                        groups.forEach { name -> FilterChip(album==name,{album=name},{Text(name)}) }
+                    }
+                    album?.let { name ->
+                        Row {
+                            TextButton({edit=name}) { Text("Rename") }
+                            TextButton({library.drop(name); groups=library.groups(); album=null}) { Text("Delete collection only") }
+                        }
+                    }
+                    val visible=photos.filter { file -> album?.let { file.name in library.members(it) } ?: true }
+                    if(visible.isEmpty()) Text("Add a gallery photo or open a saved photo to choose its collections.")
+                    LazyVerticalGrid(GridCells.Fixed(2)) {
+                        items(visible,key={it.name}) { file ->
+                            AsyncImage(file,"Open pose",Modifier.padding(4.dp).aspectRatio(.76f).clickable {photo=file},contentScale=ContentScale.Crop)
+                        }
+                    }
+                } else {
+                    Button({perform { pins=discovery.connect(this@MainActivity) }}) { Text("Sign in with Google") }
+                    OutlinedTextField(query,{query=it},label={Text("Search Pinterest poses")})
+                    LazyVerticalGrid(GridCells.Fixed(2)) {
+                        items(pins.filter { it.title.contains(query,true) }) { pin ->
+                            Column(Modifier.padding(4.dp)) {
+                                AsyncImage(pin.preview,pin.title,Modifier.fillMaxWidth().aspectRatio(.76f),contentScale=ContentScale.Crop)
+                                Text(pin.title)
+                                TextButton({perform { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(pin.source))) }}) { Text("Pinterest ↗") }
+                                if(pin.permitted) Button({perform {
+                                    val file=photos.find { it.name==pin.id+".jpg" }
+                                    select(file ?: library.save(null,discovery.fetch("/image/"+pin.id),pin.id))
+                                }}) { Text(if(photos.any { it.name==pin.id+".jpg" }) "♥ Saved" else "♡ Like") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        edit?.let { old ->
+            var input by remember(old) { mutableStateOf(old) }
+            val name=input.trim()
+            val duplicate=name in groups && name!=old
+            AlertDialog(onDismissRequest={edit=null},title={Text(if(old=="") "New collection" else "Rename collection")},
+                text={OutlinedTextField(input,{input=it},singleLine=true,isError=duplicate,
+                    label={Text(if(duplicate) "Name already used" else "Collection name")})},
+                confirmButton={TextButton({
+                    val ids=if(old.isEmpty()) setOfNotNull(photo?.name) else library.members(old)
+                    library.group(name,ids,old)
+                    groups=library.groups()
+                    album=name
+                    edit=null
+                },enabled=name.isNotEmpty() && !duplicate) {Text("Save")} },
+                dismissButton={TextButton({edit=null}) { Text("Cancel") }})
+        }
     }
 }
-
-@Composable private fun ExploreScreen(onPick: () -> Unit) { Text("Find your next pose", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 26.dp)); Text("Simple guides for better photographs.", color = Color.Gray); Spacer(Modifier.height(24.dp)); OutlinedTextField(value = "", onValueChange = {}, placeholder = { Text("Search poses") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(20.dp)); Button(onClick = onPick) { Icon(Icons.Outlined.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add from gallery") }; Spacer(Modifier.height(28.dp)); Text("Categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(12.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Standing", "Portrait", "Outdoor").forEach { AssistChip(onClick = {}, label = { Text(it) }) } }; Spacer(Modifier.height(36.dp)); EmptyScreen("Pinterest inspiration", "Connect Pinterest to browse and save permitted Pins.") }
-@Composable private fun SettingsScreen() { val context = androidx.compose.ui.platform.LocalContext.current; Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 26.dp)); Spacer(Modifier.height(20.dp)); ListItem(headlineContent = { Text("Pinterest account") }, supportingContent = { Text("Not connected") }, leadingContent = { Icon(Icons.Outlined.Link, null) }); ListItem(headlineContent = { Text("Overlay permission") }, supportingContent = { Text("Allow POZEA to float over your camera") }, leadingContent = { Icon(Icons.Outlined.Layers, null) }, trailingContent = { Button(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))) }) { Text("Allow") } }); ListItem(headlineContent = { Text("Start guide") }, supportingContent = { Text("Show the floating POZEA guide") }, leadingContent = { Icon(Icons.Outlined.PlayArrow, null) }, trailingContent = { Button(onClick = { context.startService(Intent(context, com.pozea.app.overlay.PoseOverlayService::class.java)) }) { Text("Start") } }); ListItem(headlineContent = { Text("Privacy") }, supportingContent = { Text("Pose processing is designed for local use") }, leadingContent = { Icon(Icons.Outlined.Lock, null) }) }
-@Composable private fun EmptyScreen(title: String, message: String) { Column { Spacer(Modifier.height(28.dp)); Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); Text(message, color = Color.Gray) } }
