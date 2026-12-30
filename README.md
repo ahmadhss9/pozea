@@ -14,10 +14,8 @@ A photo can belong to several named collections. Deleting a collection keeps its
 
 Use Android Studio, SDK 37 and JDK 25. Run `gradlew.bat assembleDebug`. Minimum Android version is 10. Gallery imports and Saved work without network access.
 
-## Pinterest login
+## Guest browsing
 
-Tap **Log in** on Home. Enter your Pinterest email address and Pinterest password on Pinterest's own page. A Gmail address works if it is linked to the Pinterest account. Never enter your Google password into the Pinterest password field.
+POZEA requires no account, API key or backend. Home shows local photos first. Pinterest loads only after an explicit search or browse action. Pinterest determines which Pins guests can browse and may request sign-in. This app does not bypass those limits. The embedded website may store first-party cookies.
 
-The embedded browser keeps Pinterest login, browsing and search together. POZEA does not launch links in other apps. Google OAuth does not support this embedded browser. For a Google-only Pinterest account, use Pinterest's password recovery flow to set a Pinterest password. Email verification or account recovery may require access to your inbox.
-
-Pinterest controls session expiry and website availability. Use Collections → Add image to import a permitted photo. Link-only shares cannot be imported.
+Use Collections → Add image or share a permitted image file to POZEA. A shared link alone does not include the image. Photos, collections and the floating guide work offline.

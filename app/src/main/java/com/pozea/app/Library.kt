@@ -8,7 +8,6 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class Pin(val id:String,val title:String,val preview:String,val source:String,val permitted:Boolean)
 
 class Library(private val context:Context) {
     val folder=File(context.noBackupFilesDir,"poses").apply { mkdirs() }

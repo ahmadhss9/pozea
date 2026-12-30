@@ -1,6 +1,12 @@
 package com.pozea.app
 
 import android.net.Uri
+import androidx.compose.foundation.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import java.io.File
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -45,15 +51,13 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
     } finally { connection.disconnect() }
 }
 
-@Composable fun HomeBar(enabled:Boolean=true,login:(()->Unit)?=null,search:(String)->Unit) {
+@Composable fun HomeBar(search:(String)->Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus=remember { FocusRequester() }
     fun submit() {
-        if(enabled) {
-            open=false
-            search(query.trim())
-        }
+        open=false
+        search(query.trim())
     }
     BackHandler(open) { open=false }
     Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
@@ -66,42 +70,67 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
                 trailingIcon={IconButton({open=false}) {Text("×",style=MaterialTheme.typography.headlineSmall)}})
         } else {
             Text("P O Z E A",Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.titleMedium)
-            if(login!=null) TextButton(onClick=login) { Text("Log in") }
         }
-        IconButton({if(open) submit() else open=true},enabled=enabled) {
+        IconButton({if(open) submit() else open=true}) {
             Icon(painterResource(R.drawable.search),if(open) "Submit search" else "Search")
         }
     }
 }
 
-@Composable fun Browse(history:android.os.Bundle,onDownload:(Uri)->Unit) {
+@Composable fun Browse(photos:List<File>,openPhoto:(File)->Unit,collections:()->Unit,onDownload:(Uri)->Unit) {
     val paper=MaterialTheme.colorScheme.background
     val dark=paper.luminance()<0.5f
     var browser by remember { mutableStateOf<WebView?>(null) }
     var back by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val download by rememberUpdatedState(onDownload)
-    val home="https://www.pinterest.com/"
+    val home="https://www.pinterest.com/search/pins/?q="
     fun address(query:String):String {
         val q=query.trim()
-        return if(q.isBlank()) home else home+"search/pins/?q="+Uri.encode(if(Regex("(?i)\\bposes?$").containsMatchIn(q)) q else "$q pose")
+        return if(q.isBlank()) home+"photography%20poses" else home+Uri.encode(if(Regex("(?i)\\bposes?$").containsMatchIn(q)) q else "$q pose")
     }
-    val loginUrl=home+"login/"
-    var loginHelp by remember { mutableStateOf(false) }
-    fun navigate(url:String) {
+    var restricted by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
+    var lastSearch by rememberSaveable { mutableStateOf("") }
+    fun search(term:String) {
+        lastSearch=term
         failed=false
-        browser?.loadUrl(url)
+        restricted=false
+        if(browser!=null) browser?.loadUrl(address(term)) else browsing=true
     }
-    BackHandler(back) { browser?.goBack() }
-    HomeBar(login={ navigate(loginUrl) }) { navigate(address(it)) }
-    if(loginHelp) AlertDialog(
-        onDismissRequest={loginHelp=false},
-        title={Text("Sign in on Pinterest")},
-        text={Text("Google sign-in requires a separate browser. To stay in POZEA, use your Pinterest email and Pinterest password. If needed, choose Forgot your password on Pinterest.")},
-        confirmButton={TextButton({loginHelp=false; navigate(loginUrl)}) {Text("Pinterest login")}},
-        dismissButton={TextButton({loginHelp=false}) {Text("Cancel")}}
-    )
-    if(failed) Text("Page unavailable. Retry or use Collections to import a photo.")
+    BackHandler(browsing) {
+        if(back && !restricted && !failed) browser?.goBack() else browsing=false
+    }
+    HomeBar { search(it) }
+    if(!browsing || restricted || failed) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Text("Find your pose",style=MaterialTheme.typography.headlineLarge)
+            if(restricted || failed) {
+                Text(if(restricted) "Pinterest limits guest access here. Your saved photos are still available."
+                     else "Pinterest is unavailable. You can still use your saved photos.")
+            } else {
+                Text("Browse Pinterest as a guest or use your own photos.")
+                Button({search("")},Modifier.fillMaxWidth()) {Text("Browse pose ideas")}
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf("Portrait","Friends","Couple","Family","Outdoor").forEach { term ->
+                        SuggestionChip({search(term)},{Text(term)})
+                    }
+                }
+            }
+            HorizontalDivider()
+            Text("Recently saved",style=MaterialTheme.typography.titleLarge)
+            if(photos.isEmpty()) Text("Add a photo in Collections to use it as a floating guide.")
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                photos.take(8).forEach { file ->
+                    AsyncImage(file,"Open reference",Modifier.size(128.dp,168.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable {openPhoto(file)},contentScale=ContentScale.Crop)
+                }
+            }
+            OutlinedButton(collections,Modifier.fillMaxWidth()) {Text("Open collections")}
+        }
+        return
+    }
     AndroidView(modifier=Modifier.fillMaxSize(),factory={ context ->
         val style=if(dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar
         WebView(ContextThemeWrapper(context,style)).apply {
@@ -117,15 +146,19 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
             settings.domStorageEnabled=true
             settings.javaScriptCanOpenWindowsAutomatically=false
             settings.setSupportMultipleWindows(false)
-            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this,false)
             settings.allowFileAccess=false
             settings.allowContentAccess=false
             webViewClient=object:WebViewClient() {
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                     val uri=request.url
+                    if(request.isForMainFrame && uri.pathSegments.firstOrNull() in setOf("login","signup")) {
+                        restricted=true
+                        return true
+                    }
                     if(uri.belongsTo("pinterest.com") || uri.belongsTo("pin.it")) return false
                     if(request.isForMainFrame) {
-                        if(uri.belongsTo("accounts.google.com")) loginHelp=true
+                        if(uri.belongsTo("accounts.google.com")) restricted=true
                         else if(request.hasGesture()) android.widget.Toast.makeText(
                             context,"External links are disabled in POZEA.",android.widget.Toast.LENGTH_SHORT
                         ).show()
@@ -134,8 +167,7 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
                 }
                 override fun onPageFinished(view:WebView,url:String) {
                     back=view.canGoBack()
-                    if(Uri.parse(url).pathSegments.firstOrNull()=="login")
-                        android.widget.Toast.makeText(context,"Use your Pinterest email and password to stay in POZEA.",android.widget.Toast.LENGTH_LONG).show()
+                    if(Uri.parse(url).pathSegments.firstOrNull() in setOf("login","signup")) restricted=true
                 }
                 override fun onReceivedError(view:WebView,request:WebResourceRequest,error:WebResourceError) {
                     if(request.isForMainFrame) failed=true
@@ -147,7 +179,7 @@ suspend fun downloadPhoto(uri:Uri)=withContext(Dispatchers.IO) {
                 else android.widget.Toast.makeText(context,"Use Collections → Add image to import a permitted photo from your gallery.",android.widget.Toast.LENGTH_LONG).show()
             }
             browser=this
-            if(restoreState(history)==null) loadUrl(home)
+            loadUrl(address(lastSearch))
         }
-    },onRelease={ CookieManager.getInstance().flush(); it.saveState(history); it.stopLoading(); it.destroy() })
+    },onRelease={ CookieManager.getInstance().flush(); browser=null; back=false; it.stopLoading(); it.destroy() })
 }

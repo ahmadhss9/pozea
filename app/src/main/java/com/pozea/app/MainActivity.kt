@@ -61,7 +61,7 @@ class MainActivity:ComponentActivity() {
         var tab by rememberSaveable { mutableIntStateOf(0) }
         val settings=tab==2
         var all by rememberSaveable { mutableStateOf(false) }
-        val history=remember(look) { Bundle() }
+
         var assigning by rememberSaveable { mutableStateOf<String?>(null) }
         var requested by remember { mutableStateOf<Uri?>(null) }
         val prefs=remember { getSharedPreferences("guide",0) }
@@ -241,7 +241,7 @@ class MainActivity:ComponentActivity() {
                     }
                     }
                 } else {
-                    Browse(history) { requested=it }
+                    Browse(photos,{ file -> tab=1; all=true; photo=file },{tab=1}) { requested=it }
                 }
             }
         }

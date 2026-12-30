@@ -1,18 +1,11 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.plugin.compose") }
 
 android { namespace = "com.pozea.app"; compileSdk = 37
-    buildFeatures.buildConfig = true
-    listOf("GOOGLE_CLIENT_ID", "POSE_FEED").forEach {
-        defaultConfig.buildConfigField("String", it, "\"${providers.gradleProperty(it).orNull.orEmpty()}\"")
-    }
     defaultConfig { applicationId = "com.pozea.app"; minSdk = 29; targetSdk = 35; versionCode = 1; versionName = "0.1.0" }
     buildFeatures { compose = true }
 }
 
 dependencies {
-    implementation("androidx.credentials:credentials:1.5.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom); androidTestImplementation(composeBom)
     implementation("androidx.core:core-ktx:1.15.0")
