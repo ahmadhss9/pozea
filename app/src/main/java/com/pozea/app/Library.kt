@@ -15,8 +15,29 @@ import kotlinx.coroutines.tasks.await
 
 data class Pin(val id:String,val title:String,val preview:String,val source:String,val permitted:Boolean)
 
-class Library(private val context:Context) {
-    val folder = File(context.noBackupFilesDir,"poses").apply { mkdirs() }
+fun jointAngles(photo:File):String {
+    val points=JSONArray(File(photo.path+".points").readText())
+    val size=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+    BitmapFactory.decodeFile(photo.path,size)
+    return listOf("Left elbow" to 11,"Right elbow" to 12,"Left knee" to 23,"Right knee" to 24)
+        .mapNotNull { (label,i) ->
+            val pivot=points.optJSONArray(i+2) ?: return@mapNotNull null
+            fun angle(index:Int):Double? {
+                val p=points.optJSONArray(index) ?: return null
+                val dy=(p.getDouble(1)-pivot.getDouble(1))*size.outHeight
+                val dx=(p.getDouble(0)-pivot.getDouble(0))*size.outWidth
+                return if(dx==0.0 && dy==0.0) null else kotlin.math.atan2(dy,dx)
+            }
+            val a=angle(i) ?: return@mapNotNull null
+            val b=angle(i+4) ?: return@mapNotNull null
+            val diff=kotlin.math.abs(Math.toDegrees(a-b))
+            "$label  ${Math.round(minOf(diff,360-diff))}°"
+        }.joinToString("\n").ifEmpty { "No complete limbs visible." }
+}
+
+class Library(private val context:Context, previews:Boolean=false) {
+    val folder = if(previews) File(context.cacheDir,"studies").apply { mkdirs() }
+        else File(context.noBackupFilesDir,"poses").apply { mkdirs() }
     private val albums = context.getSharedPreferences("albums",0)
     fun groups() = albums.all.keys.sorted()
     fun members(name:String) = albums.getStringSet(name,emptySet()).orEmpty().toSet()
