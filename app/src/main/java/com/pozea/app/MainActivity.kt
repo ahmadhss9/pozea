@@ -58,12 +58,12 @@ class MainActivity:ComponentActivity() {
         var groups by remember { mutableStateOf(library.groups()) }
         var album by remember { mutableStateOf<String?>(null) }
         var photo by remember { mutableStateOf<File?>(null) }
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(1) }
         val settings=tab==2
         var all by rememberSaveable { mutableStateOf(false) }
 
         var assigning by rememberSaveable { mutableStateOf<String?>(null) }
-        var requested by remember { mutableStateOf<Uri?>(null) }
+        var builtIn by rememberSaveable { mutableStateOf(true) }
         val prefs=remember { getSharedPreferences("guide",0) }
 
         var edit by remember { mutableStateOf<String?>(null) }
@@ -90,6 +90,7 @@ class MainActivity:ComponentActivity() {
             if(tab!=1) album=null
             tab=1
             photo=null
+            builtIn=false
             assigning=file.name
         }
         val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -103,12 +104,6 @@ class MainActivity:ComponentActivity() {
                 if(uri?.scheme=="content" && checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED)
                     perform { select(library.save(uri)) }
             }
-        }
-        requested?.let { uri ->
-            AlertDialog(onDismissRequest={requested=null},title={Text("Download photo?")},
-                text={Text("Save a private offline copy only if you have permission to use this image.")},
-                confirmButton={Button({requested=null; perform {select(library.save(null,downloadPhoto(uri)))}}) {Text("Download")}},
-                dismissButton={TextButton({requested=null}) {Text("Cancel")}})
         }
         assigning?.let { id ->
             Assign(File(library.folder,id),groups,album) { name ->
@@ -125,7 +120,7 @@ class MainActivity:ComponentActivity() {
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=if(tab==0) 0.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(if(tab==0) 0.dp else 6.dp)) {
-            if(tab!=0) Text("P O Z E A",Modifier.padding(vertical=10.dp),style=MaterialTheme.typography.titleLarge)
+            if(tab==2) Text("P O Z E A",Modifier.padding(vertical=10.dp),style=MaterialTheme.typography.titleLarge)
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val current=photo
             if(settings) {
@@ -140,6 +135,13 @@ class MainActivity:ComponentActivity() {
                     Text("Tap the floating icon to adjust opacity, hide or close. Drag the icon to move. High opacity may block camera touches.")
                     OutlinedButton({perform { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) }}) {Text("Overlay permission")}
                     HorizontalDivider()
+                    Text("Pose library",style=MaterialTheme.typography.titleLarge)
+                    Text("OpenSegra AI Library · 288 poses · MIT license")
+                    var notice by remember { mutableStateOf(false) }
+                    TextButton({notice=true}) { Text("Credits and license") }
+                    if(notice) AlertDialog(onDismissRequest={notice=false},title={Text("OpenSegra")},
+                        text={Text(remember { assets.open("NOTICE.txt").bufferedReader().use {it.readText()} },Modifier.verticalScroll(rememberScrollState()))},
+                        confirmButton={TextButton({notice=false}) {Text("Close")}})
                     Text("Privacy",style=MaterialTheme.typography.titleLarge)
                     Text("Imported photos are stored on this device. Remove a saved copy without changing the original.")
                     Text("POZEA  ·  0.1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -192,6 +194,19 @@ class MainActivity:ComponentActivity() {
                         }
                     }
 
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        FilterChip(builtIn,{builtIn=true;album=null},{Text("Built-in")})
+                        FilterChip(!builtIn,{builtIn=false;album=null},{Text("My collections")})
+                    }
+                    if(builtIn) {
+                        Catalog(onSave={ path,id -> perform {
+                            select(library.save(null,assets.open(path).use { it.readBytes() },id))
+                        } },onUse={ path -> perform {
+                            if(!Settings.canDrawOverlays(this@MainActivity))
+                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
+                            else startForegroundService(Intent(this@MainActivity,PoseOverlayService::class.java).putExtra("asset",path))
+                        } })
+                    } else {
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton({album=null;all=false}) {Text("Albums")}
                         TextButton({album=null;all=true}) {Text("All photos · "+photos.size)}
@@ -240,8 +255,11 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     }
+                    }
                 } else {
-                    Browse(photos,{ file -> tab=1; all=true; photo=file },{tab=1}) { requested=it }
+                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                        Text("P O Z E A",style=MaterialTheme.typography.headlineMedium)
+                    }
                 }
             }
         }
