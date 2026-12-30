@@ -1,6 +1,10 @@
 package com.pozea.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.provider.Settings
+import android.net.Uri
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -37,5 +41,5 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun ExploreScreen() { Text("Find your next pose", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 26.dp)); Text("Simple guides for better photographs.", color = Color.Gray); Spacer(Modifier.height(24.dp)); OutlinedTextField(value = "", onValueChange = {}, placeholder = { Text("Search poses") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(28.dp)); Text("Categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(12.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Standing", "Portrait", "Outdoor").forEach { AssistChip(onClick = {}, label = { Text(it) }) } }; Spacer(Modifier.height(36.dp)); EmptyScreen("Discover pose inspiration", "Pinterest integration will bring permitted inspiration into this space.") }
-@Composable private fun SettingsScreen() { Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 26.dp)); Spacer(Modifier.height(20.dp)); ListItem(headlineContent = { Text("Pinterest account") }, supportingContent = { Text("Not connected") }, leadingContent = { Icon(Icons.Outlined.Link, null) }); ListItem(headlineContent = { Text("Overlay permission") }, supportingContent = { Text("Configure floating pose guide access") }, leadingContent = { Icon(Icons.Outlined.Layers, null) }); ListItem(headlineContent = { Text("Privacy") }, supportingContent = { Text("Pose processing is designed for local use") }, leadingContent = { Icon(Icons.Outlined.Lock, null) }) }
+@Composable private fun SettingsScreen() { val context = androidx.compose.ui.platform.LocalContext.current; Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 26.dp)); Spacer(Modifier.height(20.dp)); ListItem(headlineContent = { Text("Pinterest account") }, supportingContent = { Text("Not connected") }, leadingContent = { Icon(Icons.Outlined.Link, null) }); ListItem(headlineContent = { Text("Overlay permission") }, supportingContent = { Text("Allow POZEA to float over your camera") }, leadingContent = { Icon(Icons.Outlined.Layers, null) }, trailingContent = { Button(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))) }) { Text("Allow") } }); ListItem(headlineContent = { Text("Start guide") }, supportingContent = { Text("Show the floating POZEA guide") }, leadingContent = { Icon(Icons.Outlined.PlayArrow, null) }, trailingContent = { Button(onClick = { context.startService(Intent(context, com.pozea.app.overlay.PoseOverlayService::class.java)) }) { Text("Start") } }); ListItem(headlineContent = { Text("Privacy") }, supportingContent = { Text("Pose processing is designed for local use") }, leadingContent = { Icon(Icons.Outlined.Lock, null) }) }
 @Composable private fun EmptyScreen(title: String, message: String) { Column { Spacer(Modifier.height(28.dp)); Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); Text(message, color = Color.Gray) } }
