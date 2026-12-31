@@ -2,6 +2,8 @@
 <h1 align="center">POZEA</h1>
 <p align="center">Pick a pose. Float the guide over your camera. Take the shot.</p>
 
+<p align="center"><a href="https://github.com/ahmadhss9/pozea/releases/download/v0.1.0/POZEA-v0.1.0.apk"><strong>Download POZEA v0.1.0 for Android</strong></a> · Android 10+ · 19 MB</p>
+
 ## Your photos
 
 POZEA opens on **Collections → All**. Follow the welcome guide to link a photo folder. Look under Pictures for Pins or Pin, or select the actual folder your phone uses. Choose **Use this folder** to grant read access. You can skip this and use individual photo imports.
