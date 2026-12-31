@@ -2,13 +2,11 @@
 <h1 align="center">POZEA</h1>
 <p align="center">Pick a pose. Float the guide over your camera. Take the shot.</p>
 
-<p align="center"><img src="docs/collections.png" width="280" alt="POZEA built-in collections on Android"></p>
+## Your photos
 
-## Offline library
+POZEA opens on **Collections → All**. Follow the welcome guide to link a photo folder. Look under Pictures for Pins or Pin, or select the actual folder your phone uses. Choose **Use this folder** to grant read access. You can skip this and use individual photo imports.
 
-Open **Collections → Built-in** for 288 poses. Choose Everyday (73), Portrait (80), Duo (55) or Glamour (80), then filter by category. Select an angle and tap **Use this angle** to float it above a camera, or **Add to my collections** to save a private copy. Home is reserved for a later update.
-
-The [OpenSegra catalog](https://github.com/opensegra/ai-library/tree/22ba148db7e7714920b08fecd9b33aa564881915) provides 1,439 original 2D WebP views. 287 poses have front, above, below, side and diagonal views. P-GL-018 has four views because the source omits Below. No 3D model or generated replacement is bundled. See the [included notice](app/src/main/assets/NOTICE.txt). The catalog includes mature poses.
+All lists images directly inside the linked folder and refreshes when you return to the app. Tap Refresh to rescan. Opening a folder photo saves a private copy for offline use. Organize it into one or more albums. Changing or disconnecting the folder in Settings leaves saved copies and the originals intact. Reopen the welcome guide from **Settings → How POZEA works**.
 
 ## Photo guide
 
@@ -22,7 +20,7 @@ A photo can belong to several named collections. Deleting a collection keeps its
 
 Use Android Studio, SDK 37 and JDK 25. Run `gradlew.bat assembleDebug`. Minimum Android version is 10. Gallery imports and Saved work without network access.
 
-The Android app requires no internet permission or sign-in. Assets are already included. To reimport, clone OpenSegra AI Library into build/opensegra and run `node tools/import-poses.cjs` from the project root.
+The Android app requires no internet permission or sign-in. No bundled reference images are included.
 
 ## Separate Pixabay experiment
 

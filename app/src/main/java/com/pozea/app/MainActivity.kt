@@ -29,6 +29,11 @@ import kotlinx.coroutines.launch
 import com.pozea.app.overlay.PoseOverlayService
 
 class MainActivity:ComponentActivity() {
+    private var refresh by mutableIntStateOf(0)
+    override fun onResume() {
+        super.onResume()
+        refresh++
+    }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -60,12 +65,50 @@ class MainActivity:ComponentActivity() {
         var photo by remember { mutableStateOf<File?>(null) }
         var tab by rememberSaveable { mutableIntStateOf(1) }
         val settings=tab==2
-        var all by rememberSaveable { mutableStateOf(false) }
+        var all by rememberSaveable { mutableStateOf(true) }
 
         var assigning by rememberSaveable { mutableStateOf<String?>(null) }
-        var builtIn by rememberSaveable { mutableStateOf(true) }
         val prefs=remember { getSharedPreferences("guide",0) }
 
+        var welcome by rememberSaveable { mutableStateOf(!prefs.getBoolean("introSeen",false)) }
+        var tree by remember { mutableStateOf(prefs.getString("pinsTree",null)?.let(Uri::parse)) }
+        var pins by remember { mutableStateOf(emptyList<PinFile>()) }
+        var folderError by remember { mutableStateOf(false) }
+        val flag=Intent.FLAG_GRANT_READ_URI_PERMISSION
+        fun changeFolder(next:Uri?) {
+            val old=tree
+            if(next!=null) {
+                try { contentResolver.takePersistableUriPermission(next,flag) }
+                catch(e:SecurityException) {
+                    android.widget.Toast.makeText(this,"Choose a folder that allows access.",android.widget.Toast.LENGTH_LONG).show()
+                    return
+                }
+            }
+            if(old!=null && old!=next) runCatching { contentResolver.releasePersistableUriPermission(old,flag) }
+            prefs.edit().putString("pinsTree",next?.toString()).apply()
+            pins=emptyList()
+            tree=next
+            refresh++
+        }
+        val folderPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if(uri!=null) { changeFolder(uri); album=null; all=true }
+        }
+        fun chooseFolder() {
+            val pictures=android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:Pictures")
+            folderPicker.launch(tree ?: pictures)
+        }
+        fun dismissIntro() { prefs.edit().putBoolean("introSeen",true).apply();welcome=false }
+        if(welcome && assigning==null) Welcome({dismissIntro()},{dismissIntro();chooseFolder()})
+        LaunchedEffect(tree,refresh,tab) {
+            folderError=false
+            val folder=tree ?: return@LaunchedEffect
+            if(tab==1) try { pins=readPins(folder) }
+            catch(e:kotlinx.coroutines.CancellationException) { throw e }
+            catch(e:Exception) { pins=emptyList(); folderError=true }
+        }
+        val localNames=remember(photos) { photos.map { it.name }.toSet() }
+        val linked=remember(pins,localNames) { pins.filterNot { it.id+".jpg" in localNames } }
+        val count=photos.size+linked.size
         var edit by remember { mutableStateOf<String?>(null) }
         var busy by remember { mutableStateOf(false) }
         var revision by remember { mutableIntStateOf(0) }
@@ -90,7 +133,6 @@ class MainActivity:ComponentActivity() {
             if(tab!=1) album=null
             tab=1
             photo=null
-            builtIn=false
             assigning=file.name
         }
         val picker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -115,11 +157,11 @@ class MainActivity:ComponentActivity() {
                 revision++
             }
         }
-        BackHandler(photo!=null || album!=null || tab!=0) {
-            if(photo!=null) photo=null else if(album!=null) album=null else if(tab==1 && all) all=false else tab=0
+        BackHandler(photo!=null || album!=null || settings || !all) {
+            if(photo!=null) photo=null else if(album!=null) album=null else {tab=1;all=true}
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=if(tab==0) 0.dp else 16.dp),verticalArrangement=Arrangement.spacedBy(if(tab==0) 0.dp else 6.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             if(tab==2) Text("P O Z E A",Modifier.padding(vertical=10.dp),style=MaterialTheme.typography.titleLarge)
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             val current=photo
@@ -135,20 +177,18 @@ class MainActivity:ComponentActivity() {
                     Text("Tap the floating icon to adjust opacity, hide or close. Drag the icon to move. High opacity may block camera touches.")
                     OutlinedButton({perform { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) }}) {Text("Overlay permission")}
                     HorizontalDivider()
-                    Text("Pose library",style=MaterialTheme.typography.titleLarge)
-                    Text("OpenSegra AI Library · 288 poses · MIT license")
-                    var notice by remember { mutableStateOf(false) }
-                    TextButton({notice=true}) { Text("Credits and license") }
-                    if(notice) AlertDialog(onDismissRequest={notice=false},title={Text("OpenSegra")},
-                        text={Text(remember { assets.open("NOTICE.txt").bufferedReader().use {it.readText()} },Modifier.verticalScroll(rememberScrollState()))},
-                        confirmButton={TextButton({notice=false}) {Text("Close")}})
+                    Text("Pins folder",style=MaterialTheme.typography.titleLarge)
+                    Text(tree?.let {android.provider.DocumentsContract.getTreeDocumentId(it).substringAfterLast('/')} ?: "No folder connected")
+                    OutlinedButton({chooseFolder()}) {Text(if(tree==null) "Choose folder" else "Change folder")}
+                    if(tree!=null) TextButton({changeFolder(null)}) {Text("Disconnect folder")}
+                    TextButton({welcome=true}) {Text("How POZEA works")}
                     Text("Privacy",style=MaterialTheme.typography.titleLarge)
                     Text("Imported photos are stored on this device. Remove a saved copy without changing the original.")
                     Text("POZEA  ·  0.1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else if(current!=null) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    TextButton({photo=null}) { Text("‹ Saved") }
+                    TextButton({photo=null}) { Text("‹ Collections") }
                     AsyncImage(current,"Reference",Modifier.fillMaxWidth().height(320.dp))
                     Button({ perform {
                         if(!Settings.canDrawOverlays(this@MainActivity)) {
@@ -177,7 +217,7 @@ class MainActivity:ComponentActivity() {
                     if(removing) AlertDialog(
                         onDismissRequest={ removing=false },
                         title={ Text("Remove from Saved?") },
-                        text={ Text("This removes the offline copy from every collection. Your original stays in your gallery.") },
+                        text={ Text("This removes the offline copy from every collection. Your original stays in your gallery and may still appear in All from your linked folder.") },
                         confirmButton={ TextButton({
                             removing=false
                             perform { library.remove(current); photo=null }
@@ -195,24 +235,13 @@ class MainActivity:ComponentActivity() {
                     }
 
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        FilterChip(builtIn,{builtIn=true;album=null},{Text("Built-in")})
-                        FilterChip(!builtIn,{builtIn=false;album=null},{Text("My collections")})
-                    }
-                    if(builtIn) {
-                        Catalog(onSave={ path,id -> perform {
-                            select(library.save(null,assets.open(path).use { it.readBytes() },id))
-                        } },onUse={ path -> perform {
-                            if(!Settings.canDrawOverlays(this@MainActivity))
-                                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
-                            else startForegroundService(Intent(this@MainActivity,PoseOverlayService::class.java).putExtra("asset",path))
-                        } })
-                    } else {
-                    Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        TextButton({album=null;all=false}) {Text("Albums")}
-                        TextButton({album=null;all=true}) {Text("All photos · "+photos.size)}
+                        FilterChip(all && album==null,{album=null;all=true},{Text("All · $count")})
+                        FilterChip(!all || album!=null,{album=null;all=false},{Text("Albums")})
                         TextButton({edit=""}) {Text("+ New collection")}
                     }
-                    if(album==null && !all && groups.isNotEmpty()) {
+                    if(album==null && !all) {
+                        if(groups.isEmpty()) Text("Create a collection to organize your photos.")
+
                         LazyVerticalGrid(GridCells.Fixed(2),Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                             items(groups,key={it}) { group ->
                                 val members=library.members(group)
@@ -248,25 +277,37 @@ class MainActivity:ComponentActivity() {
                     }
                     val members=album?.let(library::members)
                     val visible=photos.filter { members==null || it.name in members }
-                    if(visible.isEmpty()) Text("Add a gallery photo or open a saved photo to choose its collections.")
+                    if(album==null) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(when {
+                                tree==null -> "Show your Pinterest downloads"
+                                folderError -> "Folder unavailable. Choose it again."
+                                else -> "${android.provider.DocumentsContract.getTreeDocumentId(tree!!).substringAfterLast('/')} · ${pins.size} photos"
+                            },Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                            TextButton({if(tree==null || folderError) chooseFolder() else refresh++}) {
+                                Text(if(tree==null || folderError) "Choose folder" else "Refresh")
+                            }
+                        }
+                    }
+                    if(visible.isEmpty() && (album!=null || linked.isEmpty())) Text("Use the photo + button to add a picture.")
                     LazyVerticalGrid(GridCells.Fixed(2)) {
+                        if(album==null) items(linked,key={it.id}) { pin ->
+                            AsyncImage(pin.uri,"Open folder photo",Modifier.padding(4.dp).aspectRatio(.76f).clickable(enabled=!busy) {
+                                perform { photo=library.save(pin.uri,id=pin.id) }
+                            },contentScale=ContentScale.Crop)
+                        }
                         items(visible,key={it.name}) { file ->
                             AsyncImage(file,"Open pose",Modifier.padding(4.dp).aspectRatio(.76f).clickable {photo=file},contentScale=ContentScale.Crop)
                         }
                     }
-                    }
-                    }
-                } else {
-                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                        Text("P O Z E A",style=MaterialTheme.typography.headlineMedium)
                     }
                 }
             }
         }
         HorizontalDivider()
             NavigationBar(Modifier.fillMaxWidth().height(64.dp),containerColor=Color.Transparent,windowInsets=WindowInsets(0)) {
-                listOf("Home" to R.drawable.home,"Collections" to R.drawable.albums,"Settings" to R.drawable.controls).forEachIndexed { index,item ->
-                    NavigationBarItem(tab==index,{tab=index;photo=null;album=null;all=false},
+                listOf("Collections" to R.drawable.albums,"Settings" to R.drawable.controls).forEachIndexed { index,item ->
+                    NavigationBarItem(tab==index+1,{tab=index+1;photo=null;album=null;all=true},
                         icon={Icon(painterResource(item.second),null)},label={Text(item.first,maxLines=1,style=MaterialTheme.typography.labelSmall)})
                 }
             }

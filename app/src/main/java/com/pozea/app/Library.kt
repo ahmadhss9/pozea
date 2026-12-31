@@ -25,12 +25,11 @@ class Library(private val context:Context) {
         groups().forEach { group(it,members(it)-photo.name) }
     }
 
-    suspend fun save(uri:Uri?, bytes:ByteArray?=null,id:String=UUID.randomUUID().toString()) = withContext(Dispatchers.IO) {
+    suspend fun save(uri:Uri,id:String=UUID.randomUUID().toString()) = withContext(Dispatchers.IO) {
         require(id.matches(Regex("[a-zA-Z0-9-]+")))
         val file=File(folder,"$id.jpg")
         if(file.exists()) return@withContext file
-        val src=if(uri!=null) ImageDecoder.createSource(context.contentResolver,uri)
-            else ImageDecoder.createSource(java.nio.ByteBuffer.wrap(requireNotNull(bytes)))
+        val src=ImageDecoder.createSource(context.contentResolver,uri)
         val bitmap=ImageDecoder.decodeBitmap(src) { decoder,info,_ ->
             decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
             val size=info.size

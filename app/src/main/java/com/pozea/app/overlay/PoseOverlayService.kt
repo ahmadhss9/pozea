@@ -28,13 +28,11 @@ class PoseOverlayService:Service() {
         scope.coroutineContext.cancelChildren()
         clear()
         val name=intent?.getStringExtra("photo")
-        val asset=intent?.getStringExtra("asset")
-        if((name==null && asset==null) || !Settings.canDrawOverlays(this)) stopSelf()
+        if(name==null || !Settings.canDrawOverlays(this)) stopSelf()
         else scope.launch {
             try {
                 val bitmap=withContext(Dispatchers.IO) {
-                    if(asset!=null) assets.open(asset).use { requireNotNull(BitmapFactory.decodeStream(it)) }
-                    else requireNotNull(BitmapFactory.decodeFile(File(Library(applicationContext).folder,requireNotNull(name)).path))
+                    requireNotNull(BitmapFactory.decodeFile(File(Library(applicationContext).folder,name).path))
                 }
                 show(bitmap)
             } catch(e:CancellationException) { throw e }
